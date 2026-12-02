@@ -14,6 +14,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -81,22 +82,72 @@ public class SocioDAOMySQL implements SocioDAO{
 
     @Override
     public void actualizar(Socio t) throws SQLException {
-        throw new UnsupportedOperationException("Not supported yet."); // Generated from nbfs://nbhost/SystemFileSystem/Templates/Classes/Code/GeneratedMethodBody
+        String sql = "Update Socio set dni = ?, nombre =?, email =?,fecha_alta, saldo =? where id=?";
+        try(Connection con = ConexionBD.getConnection();
+                PreparedStatement ps = con.prepareStatement(sql)){
+            ps.setString(1, t.getDni());
+            ps.setString(2, t.getNombre());
+            ps.setString(3,t.getEmail());
+            ps.setObject(4, LocalDate.now());
+            ps.setBigDecimal(5, t.getSaldo());
+            ps.setInt(6, t.getId());
+            
+            ps.executeUpdate();
+            
+        }
     }
 
     @Override
     public void eliminar(Integer id) throws SQLException {
-        throw new UnsupportedOperationException("Not supported yet."); // Generated from nbfs://nbhost/SystemFileSystem/Templates/Classes/Code/GeneratedMethodBody
+        String sql = "delete from socio where id =  ?";
+        try(Connection con = ConexionBD.getConnection();
+                PreparedStatement ps = con.prepareStatement(sql)){
+
+            ps.setInt(1, id);
+            
+            ps.executeUpdate();
+            
+        }        
     }
 
     @Override
     public Optional<Socio> buscarPorId(Integer id) throws SQLException {
-        throw new UnsupportedOperationException("Not supported yet."); // Generated from nbfs://nbhost/SystemFileSystem/Templates/Classes/Code/GeneratedMethodBody
+        String sql = "Select * from socio where id = ?";
+        
+        try(Connection con = ConexionBD.getConnection();
+            PreparedStatement ps = con.prepareStatement(sql)){
+            ps.setInt(1, id);
+           
+            try(ResultSet rs = ps.executeQuery()){
+                return rs.next() ? Optional.of(mapear(rs)): Optional.empty();
+                    
+            }
+        }
     }
 
     @Override
     public List<Socio> listarTodos() throws SQLException {
-        throw new UnsupportedOperationException("Not supported yet."); // Generated from nbfs://nbhost/SystemFileSystem/Templates/Classes/Code/GeneratedMethodBody
+        String sql = "Select * from socio where id = ?";
+        List<Socio> socios = new ArrayList<>();
+        try(Connection con = ConexionBD.getConnection();
+            PreparedStatement ps = con.prepareStatement(sql)){
+ 
+            try(ResultSet rs = ps.executeQuery()){
+                while (rs.next()){
+                socios.add(mapear(rs));
+                }
+            } 
+        }
+      return socios;
+    }
+    
+    private Socio mapear(ResultSet rs) throws SQLException {
+    return new Socio(rs.getInt("id"),
+            rs.getString("dni"),
+            rs.getString("nombre"),
+            rs.getString("email"),
+            rs.getObject("fecha_alta", LocalDate.class),
+            rs.getBigDecimal("saldo"));
     }
     
 }
