@@ -12,6 +12,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Savepoint;
 import java.sql.Statement;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -26,14 +27,66 @@ public class SocioDAOMySQL implements SocioDAO{
 
     @Override
     public void insertarListado(List<Socio> socios) throws SQLException {
-        
-        
-        throw new UnsupportedOperationException("Not supported yet."); // Generated from nbfs://nbhost/SystemFileSystem/Templates/Classes/Code/GeneratedMethodBody
+        String sql = "INSERT into socio(dni, nombre, email, fecha_alta, saldo)"
+                + "values(?,?,?,?,?)";
+        try (Connection con = ConexionBD.getConnection(); PreparedStatement ps = con.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            for (Socio t : socios) {
+                ps.setString(1, t.getDni());
+                ps.setString(2, t.getNombre());
+                ps.setString(3, t.getEmail());
+                ps.setObject(4, LocalDate.now());
+                ps.setBigDecimal(5, t.getSaldo());
+                ps.addBatch();
+            }
+            ps.executeBatch();
+            try (ResultSet rs = ps.getGeneratedKeys()) {
+                int i = 0;
+                while (rs.next()) {
+                    socios.get(i++).setId(rs.getInt(1));
+                }
+            }
+        }
     }
 
     @Override
     public void darDeBaja(int idSocio, String motivo) throws SQLException {
-        throw new UnsupportedOperationException("Not supported yet."); // Generated from nbfs://nbhost/SystemFileSystem/Templates/Classes/Code/GeneratedMethodBody
+        String sqlCopiar = "insert into socio_baja(id, dni, nombre, email, fecha_alta, saldo,fecha_baja, motivo)"
+                + "select id, dni, nombre, email, fecha_alta,saldo,?,? from socio where id = ?";
+
+        String sqlBorrar = "delete from socio where id = ?";
+
+        try (Connection con = ConexionBD.getConnection()) {
+            con.setAutoCommit(false);
+
+            try (PreparedStatement copiar = con.prepareStatement(sqlCopiar);
+                    PreparedStatement borrar = con.prepareStatement(sqlBorrar)) {
+                
+                //1. Copiar el socio a socio_baja
+                copiar.setObject(1, LocalDate.now());
+                copiar.setString(2, motivo);
+                copiar.setInt(3, idSocio);
+
+                if (copiar.executeUpdate() != 1) {
+                    throw new SQLException("El socio " + idSocio + " no existe");
+                }
+                //2. Borrar al socio
+                borrar.setInt(1, idSocio);
+                if (borrar.executeUpdate() != 1) {
+                    throw new SQLException("Descartada inserción del socio por no poder borrar");
+                }
+                
+            //3. realizar el commit solo si todo fue bien
+            con.commit();
+            
+            }catch(SQLException ex){
+                // Deshace tanto el INSERT como cualquier cambio parcial ante cualquier fallo
+                con.rollback();
+                throw ex;
+            }
+            finally {
+                con.setAutoCommit(true);
+            }
+        }
     }
 
     @Override
@@ -77,7 +130,6 @@ public class SocioDAOMySQL implements SocioDAO{
             }
         }
         
-        throw new UnsupportedOperationException("Not supported yet."); // Generated from nbfs://nbhost/SystemFileSystem/Templates/Classes/Code/GeneratedMethodBody
     }
 
     @Override
@@ -99,7 +151,7 @@ public class SocioDAOMySQL implements SocioDAO{
 
     @Override
     public void eliminar(Integer id) throws SQLException {
-        String sql = "delete from socio where id =  ?";
+        String sql = "delete from socio where id = ?";
         try(Connection con = ConexionBD.getConnection();
                 PreparedStatement ps = con.prepareStatement(sql)){
 
@@ -120,14 +172,14 @@ public class SocioDAOMySQL implements SocioDAO{
            
             try(ResultSet rs = ps.executeQuery()){
                 return rs.next() ? Optional.of(mapear(rs)): Optional.empty();
-                    
+                
             }
         }
     }
 
     @Override
     public List<Socio> listarTodos() throws SQLException {
-        String sql = "Select * from socio where id = ?";
+        String sql = "Select * from socio";
         List<Socio> socios = new ArrayList<>();
         try(Connection con = ConexionBD.getConnection();
             PreparedStatement ps = con.prepareStatement(sql)){
@@ -140,6 +192,7 @@ public class SocioDAOMySQL implements SocioDAO{
         }
       return socios;
     }
+    
     
     private Socio mapear(ResultSet rs) throws SQLException {
     return new Socio(rs.getInt("id"),

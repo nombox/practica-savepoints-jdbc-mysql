@@ -7,7 +7,7 @@ public class Socio {
     private int id;
     private String dni;
     private String nombre;
-    private String email;
+    private String email; 
     private LocalDate fechaAlta;
     private BigDecimal saldo;
 
@@ -23,6 +23,7 @@ public class Socio {
         this(dni, nombre, email, fechaAlta, saldo);
         this.id = id;
     }
+    
 
     public int getId() { return id; }
     public void setId(int id) { this.id = id; }
