@@ -5,6 +5,7 @@
 package gimnasio.dao;
 
 import com.mysql.cj.protocol.Resultset;
+import gimnasio.modelo.ResultadoRecarga;
 import gimnasio.modelo.Socio;
 import gimnasio.util.ConexionBD;
 import java.math.BigDecimal;
@@ -90,24 +91,57 @@ public class SocioDAOMySQL implements SocioDAO{
     }
 
     @Override
-    public void darDeBajaListado(List<Integer> ids, String motivo) throws SQLException {
-        throw new UnsupportedOperationException("Not supported yet."); // Generated from nbfs://nbhost/SystemFileSystem/Templates/Classes/Code/GeneratedMethodBody
+    public List<Integer> darDeBajaListado(List<Integer> ids, String motivo) throws SQLException {
+        String sqlCopiar = "insert into socio_baja( id, dni, nombre, email, fecha_alta, saldo,fecha_baja, motivo) "
+                + "select id, dni, nombre, email, fecha_alta,saldo,?,? from socio where id = ?";
+
+        String sqlBorrar = "delete from socio where id = ?";
+
+        List<Integer> idsFallidos = new ArrayList<>();
+
+        try (Connection con = ConexionBD.getConnection()) {
+            con.setAutoCommit(false);
+
+            try (PreparedStatement copiar = con.prepareStatement(sqlCopiar); PreparedStatement borrar = con.prepareStatement(sqlBorrar)) {
+
+                for (Integer idSocio : ids) {
+                    Savepoint sv = con.setSavepoint();
+                    try{
+                     //1. Copiar el socio a socio_baja
+                    copiar.setObject(1, LocalDate.now());
+                    copiar.setString(2, motivo);
+                    copiar.setInt(3, idSocio);
+
+                    if (copiar.executeUpdate() != 1) {
+                        throw new SQLException("El socio " + idSocio + " no existe");
+                    }
+                    //2. Borrar al socio
+                    borrar.setInt(1, idSocio);
+                    if (borrar.executeUpdate() != 1) {
+                        throw new SQLException("Descartada inserción del socio por no poder borrar");
+                    }                   
+                    }catch(SQLException ex){
+                        con.rollback(sv);
+                        idsFallidos.add(idSocio);
+                    }
+
+                }
+
+                //3. realizar el commit solo si todo fue bien
+                con.commit();
+
+            } catch (SQLException ex) {
+                // Deshace tanto el INSERT como cualquier cambio parcial ante cualquier fallo
+                con.rollback();
+                throw ex;
+            } finally {
+                con.setAutoCommit(true);
+            }
+        }
+
+        return idsFallidos;
     }
 
-    @Override
-    public void inscribirConPago(int idSocio, int idActividad, boolean conTaquilla) throws SQLException {
-        throw new UnsupportedOperationException("Not supported yet."); // Generated from nbfs://nbhost/SystemFileSystem/Templates/Classes/Code/GeneratedMethodBody
-    }
-
-    @Override
-    public void sociosDeActividad(int idActividad) throws SQLException {
-        throw new UnsupportedOperationException("Not supported yet."); // Generated from nbfs://nbhost/SystemFileSystem/Templates/Classes/Code/GeneratedMethodBody
-    }
-
-    @Override
-    public void recargarSaldo(int idSocio, BigDecimal importe) throws SQLException {
-        throw new UnsupportedOperationException("Not supported yet."); // Generated from nbfs://nbhost/SystemFileSystem/Templates/Classes/Code/GeneratedMethodBody
-    }
 
     @Override
     public void insertar(Socio t) throws SQLException {
@@ -201,6 +235,21 @@ public class SocioDAOMySQL implements SocioDAO{
             rs.getString("email"),
             rs.getObject("fecha_alta", LocalDate.class),
             rs.getBigDecimal("saldo"));
+    }
+
+    @Override
+    public String inscribirConPago(int idSocio, int idActividad, boolean conTaquilla) throws SQLException {
+        throw new UnsupportedOperationException("Not supported yet."); // Generated from nbfs://nbhost/SystemFileSystem/Templates/Classes/Code/GeneratedMethodBody
+    }
+
+    @Override
+    public List<Socio> sociosDeActividad(int idActividad) throws SQLException {
+        throw new UnsupportedOperationException("Not supported yet."); // Generated from nbfs://nbhost/SystemFileSystem/Templates/Classes/Code/GeneratedMethodBody
+    }
+
+    @Override
+    public ResultadoRecarga recargarSaldo(int idSocio, BigDecimal importe) throws SQLException {
+        throw new UnsupportedOperationException("Not supported yet."); // Generated from nbfs://nbhost/SystemFileSystem/Templates/Classes/Code/GeneratedMethodBody
     }
     
 }
