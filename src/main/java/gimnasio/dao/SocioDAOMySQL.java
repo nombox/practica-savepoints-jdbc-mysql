@@ -239,7 +239,43 @@ public class SocioDAOMySQL implements SocioDAO{
 
     @Override
     public String inscribirConPago(int idSocio, int idActividad, boolean conTaquilla) throws SQLException {
-        throw new UnsupportedOperationException("Not supported yet."); // Generated from nbfs://nbhost/SystemFileSystem/Templates/Classes/Code/GeneratedMethodBody
+        String respuesta = "";
+        /* CONSULTAS SQL PARA LOS PREPAREDSTATEMENT */
+        // 1. Fase de inscripción (obligatoria)
+        String sqlBuscarActividad = "SELECT cuota, plazas_libres, requiere_taquilla FROM actividad WHERE id = ?";
+        String sqlInscripcion = "INSERT INTO inscripcion (id_socio, id_actividad, fecha, estado) VALUES (?, ?, ?, ?)";
+        String sqlActividades = "UPDATE actividad SET plazas_libres = plazas_libres - 1 WHERE id = ?";
+
+        // 2. Fase de cobro de cuota
+        String sqlRestarSaldo = "UPDATE socio SET saldo = saldo - ? WHERE id = ?";
+        String sqlRecibo = "INSERT INTO recibo (id_socio, id_actividad, concepto, importe, fecha) VALUES (?, ?, ?, ?, ?)";
+        String sqlInscripcionPagada = "UPDATE inscripcion SET estado = 'PAGADA' WHERE id_socio = ? AND id_actividad = ?";
+
+        // 3. Fase de taquilla
+        String sqlTaquillaNum = "SELECT numero FROM taquilla WHERE id_socio IS NULL ORDER BY numero ASC LIMIT 1";
+        String sqlSocioTaquilla = "UPDATE taquilla SET id_socio = ? WHERE numero = ?";
+
+        try (Connection con = ConexionBD.getConnection()) {
+            con.setAutoCommit(false);
+
+            try (PreparedStatement psBuscarActividad = con.prepareStatement(sqlBuscarActividad);
+                    PreparedStatement psInscripcion = con.prepareStatement(sqlInscripcion);
+                    PreparedStatement psActividades = con.prepareStatement(sqlActividades);
+                    PreparedStatement psRestarSaldo = con.prepareStatement(sqlRestarSaldo);
+                    PreparedStatement psRecibo = con.prepareStatement(sqlRecibo);
+                    PreparedStatement psInscripcionPagada = con.prepareStatement(sqlInscripcionPagada);
+                    PreparedStatement psTaquillaNum = con.prepareStatement(sqlTaquillaNum);
+                    PreparedStatement psSocioTaquilla = con.prepareStatement(sqlSocioTaquilla)) {
+
+            } catch (SQLException ex) {
+                con.rollback();
+                throw ex;
+
+            } finally {
+                con.setAutoCommit(true);
+            }
+        }
+        return respuesta;
     }
 
     @Override
