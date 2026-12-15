@@ -241,6 +241,7 @@ public class SocioDAOMySQL implements SocioDAO{
     public String inscribirConPago(int idSocio, int idActividad, boolean conTaquilla) throws SQLException {
         String respuesta = "";
         /* CONSULTAS SQL PARA LOS PREPAREDSTATEMENT */
+        
         // 1. Fase de inscripción (obligatoria)
         String sqlBuscarActividad = "SELECT cuota, plazas_libres, requiere_taquilla FROM actividad WHERE id = ?";
         String sqlInscripcion = "INSERT INTO inscripcion (id_socio, id_actividad, fecha, estado) VALUES (?, ?, ?, ?)";
@@ -254,7 +255,13 @@ public class SocioDAOMySQL implements SocioDAO{
         // 3. Fase de taquilla
         String sqlTaquillaNum = "SELECT numero FROM taquilla WHERE id_socio IS NULL ORDER BY numero ASC LIMIT 1";
         String sqlSocioTaquilla = "UPDATE taquilla SET id_socio = ? WHERE numero = ?";
-
+        
+        //Variables de ResultSet buscarActividad
+        BigDecimal cuotaActividad;
+        Integer plazasLibres;
+        boolean requiereTaquilla;
+        
+        
         try (Connection con = ConexionBD.getConnection()) {
             con.setAutoCommit(false);
 
@@ -266,6 +273,98 @@ public class SocioDAOMySQL implements SocioDAO{
                     PreparedStatement psInscripcionPagada = con.prepareStatement(sqlInscripcionPagada);
                     PreparedStatement psTaquillaNum = con.prepareStatement(sqlTaquillaNum);
                     PreparedStatement psSocioTaquilla = con.prepareStatement(sqlSocioTaquilla)) {
+
+                //1 INSCRIPCION
+                //Verificar que existe la actividad
+                //SELECT cuota, plazas_libres, requiere_taquilla FROM actividad WHERE id = ?
+                psBuscarActividad.setInt(1, idActividad);
+                //Si la actividad no existe
+                try (ResultSet rs = psBuscarActividad.executeQuery()) {
+                    if (!rs.next()) {
+                        throw new SQLException("La actividad "+idActividad+" no existe");
+                    } else {
+                        cuotaActividad = rs.getBigDecimal("cuota");
+                        plazasLibres = rs.getInt("plazas_libres");
+                        requiereTaquilla = rs.getBoolean("requiere_taquilla");
+
+                        if (plazasLibres <= 0) {
+                            //Si no tiene plazas
+                            throw new SQLException("La actividad " + idActividad + " no tiene plazas libres");
+                        }
+
+                    }
+                }
+
+                //INSERT INTO inscripcion (id_socio, id_actividad, fecha, estado) VALUES (?, ?, ?, ?)
+                psInscripcion.setInt(1, idSocio);
+                psInscripcion.setInt(2, idActividad);
+                psInscripcion.setObject(3, LocalDate.now());
+                psInscripcion.setString(4, "PENDIENTE_PAGO");
+
+                //Si no se puede inscribir si el socio ya estaba inscrito
+                if (psInscripcion.executeUpdate() != 1) {
+                    throw new SQLException("No se pudo realizar la inscripcion");
+                }
+
+                //if(plazas)
+                //Restar actividad
+                //UPDATE actividad SET plazas_libres = plazas_libres - 1 WHERE id = ?
+                psActividades.setInt(1, idActividad);
+
+                //Si no se puede descontar la actividad
+                if (psActividades.executeUpdate() != 1) {
+                    throw new SQLException("No se puede descontar la actividad");
+                }
+
+                //Creas SavePoint Cuota
+                Savepoint svCuota = con.setSavepoint();
+                //------
+
+                //Cobro de cuota + Taquilla
+                try {
+                    //2. cobro de la cuota
+                    //modificacion cuota
+                    //String sqlRestarSaldo = "UPDATE socio SET saldo = saldo - ? WHERE id = ?";
+                    psRestarSaldo.setBigDecimal(1, cuotaActividad);
+                    psRestarSaldo.setInt(2, idSocio);
+                    
+                    if(psRestarSaldo.executeUpdate()!= 1){
+                        con.rollback(svCuota);
+                        throw new SQLException("No se pudo restar la cuota");
+                    }
+                    
+                    
+                    //generacion de recibo
+                    //String sqlRecibo = "INSERT INTO recibo (id_socio, id_actividad, concepto, importe, fecha) VALUES (?, ?, ?, ?, ?)";
+                    psRecibo.setInt(1, idSocio);
+                    psRecibo.setInt(2, idActividad);
+                    psRecibo.setString(3, "CUOTA");
+                    psRecibo.setBigDecimal(4, cuotaActividad);
+                    psRecibo.setObject(5, LocalDate.now());
+                    
+                    if(psRecibo.executeUpdate() !=1){
+                        throw new SQLException("No se pudo insertar el recibo");
+                    }
+                    
+                    //cambio de inscripcion
+                    //String sqlInscripcionPagada = "UPDATE inscripcion SET estado = 'PAGADA' WHERE id_socio = ? AND id_actividad = ?";
+                    
+                    
+                    
+                    //Crea el savepoint antes de taquilla
+                    Savepoint svTaquilla = con.setSavepoint();
+                    try {
+                        //3.Taquilla
+                        //Taquilla (si hay que hacerla)
+                        //Crear SP de taquilla
+
+                    } catch (Exception ee) {
+                        //rollback de taquilla
+                    }
+
+                } catch (Exception exc) {
+                    //roback sp
+                }
 
             } catch (SQLException ex) {
                 con.rollback();
